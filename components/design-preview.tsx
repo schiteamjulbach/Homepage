@@ -355,6 +355,7 @@ function PremiumSignupPage({ event, light = false }: { event: EventItem; light?:
             <label>Geburtsdatum *<input name="birthDate" type="date" required /></label>
             {event.skillLevelsEnabled !== false ? <label>Könnensstufe *<select name="skill" defaultValue="" required><option value="" disabled>Bitte auswählen</option>{event.skillLevels.map((level) => <option key={level}>{level}</option>)}</select></label> : null}
             <label>ÖSV-Mitglied bei anderem Verein? *<select name="osvMember" defaultValue="" required><option value="" disabled>Bitte auswählen</option><option>Ja</option><option>Nein</option></select></label>
+            {event.seasonPassEnabled&&<label>Saisonkarte vorhanden? *<select name="seasonPass" required defaultValue=""><option value="" disabled>Bitte auswählen</option><option value="yes">Ja</option><option value="no">Nein</option></select></label>}
           </div>
         </fieldset>
         <fieldset>

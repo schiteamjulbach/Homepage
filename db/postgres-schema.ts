@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS registrations (
  osv_member integer, admin_note text NOT NULL DEFAULT '',
  status text NOT NULL, consent_at text NOT NULL, created_at text NOT NULL
 );
+ALTER TABLE registrations ADD COLUMN IF NOT EXISTS season_pass integer;
 CREATE INDEX IF NOT EXISTS idx_registrations_event_status ON registrations(event_id,status);
 CREATE TABLE IF NOT EXISTS sessions (hash text PRIMARY KEY, expires bigint NOT NULL, version text NOT NULL);
 CREATE TABLE IF NOT EXISTS login_attempts (key text PRIMARY KEY, count integer NOT NULL, expires bigint NOT NULL);

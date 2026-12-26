@@ -44,7 +44,7 @@ try {
   assert.equal(shareImage.width, 1200);
   assert.equal(shareImage.height, 630);
   assert.deepEqual(seo.homeMetadata.twitter.images, [shareImage]);
-  const home = renderToStaticMarkup(seo.layout({ children: await seo.home() }));
+  const home = renderToStaticMarkup(await seo.layout({ children: await seo.home() }));
   assert.match(home, /Kinderskikurs/);
   assert.match(home, /href="\/veranstaltungen\/1"/);
   const scripts = [...home.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map(match => JSON.parse(match[1]));

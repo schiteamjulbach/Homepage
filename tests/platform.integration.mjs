@@ -26,6 +26,15 @@ const optionalId=crypto.randomUUID();check((await post('register',{...withoutSki
 check((await get(true)).data.registrations.find(p=>p.id===optionalId).skill==='','Omitted skill stored empty');
 check((await post('saveParticipant',{person:{...withoutSkill,status:'waitlist'}})).status===200,'Admin signup accepts omitted skill when disabled');
 await mf.dispose();mf=new VercelHarness(options);check((await get()).data.events[0].skillLevelsEnabled===false,'Disabled switch survives restart');
+check(event.seasonPassEnabled===false,'Season pass defaults off');
+await post('saveEvent',{event:{...event,skillLevelsEnabled:false,seasonPassEnabled:true}});
+check((await get()).data.events[0].seasonPassEnabled===true,'Public season pass switch');
+check((await post('register',{...withoutSkill,requestId:crypto.randomUUID()})).status===400,'Missing season pass rejected');
+const passId=crypto.randomUUID();
+check((await post('register',{...withoutSkill,requestId:passId,seasonPass:false})).status===200,'No is a valid answer');
+await post('saveEvent',{event:{...event,skillLevelsEnabled:false}});
+check((await post('saveParticipant',{person:{...withoutSkill,id:passId,status:'waitlist'}})).status===200,'Edit after disabling');
+check((await get(true)).data.registrations.find(p=>p.id===passId).season_pass===0,'Previous answer retained');
 await post('saveEvent',{event:{...event,skillLevelsEnabled:true}});
 check((await post('register',{...withoutSkill,requestId:crypto.randomUUID(),skill:'Unknown'})).status===400,'Reenabled skills reject invalid selection');
 check((await post('register',{...withoutSkill,requestId:crypto.randomUUID()})).status===400,'Reenabled skills require selection');
