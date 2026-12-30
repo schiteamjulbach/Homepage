@@ -147,6 +147,9 @@ await mf.dispose();mf=new VercelHarness(options);const persisted=(await get(true
 await build({entryPoints:['lib/participant-export.ts'],bundle:true,format:'esm',platform:'node',outfile:'.sites-runtime/participant-export-test.mjs',logLevel:'silent'});const {participantColumns,participantRows}=await import('../.sites-runtime/participant-export-test.mjs');
 const exportPeople=[{...persisted,last_name:'Müller',first_name:'Anna',birth_date:'2016-03-14',address:'Teststraße 7',postal_code:'4162',city:'Julbach',skill:'Anfänger',osv_member:1},{...persisted,skill:'Fortgeschritten',osv_member:0},{...persisted,skill:'Frühere Stufe',osv_member:null}];
 const levelPeople=[{...exportPeople[0],skill:'Level Rot 2'}];
+const noLevels=participantColumns(['-'],[]).slice(4,5);
+assert.deepEqual(participantRows(noLevels,[{...exportPeople[0],skill:'-'}]),[['Könnensstufen'],['']]);
+assert.equal(participantColumns(['-'],levelPeople)[4][1],'Rot 2');
 const levelCols=participantColumns(['Level Blau 1','Level Rot 2'],levelPeople).filter(([key])=>key.startsWith('skill:'));
 assert.deepEqual(participantRows(levelCols,levelPeople),[['Blau 1','Rot 2'],['','X']]);
 const cols=participantColumns(['Anfänger','Fortgeschritten'],exportPeople);const matrix=participantRows(cols,exportPeople);

@@ -6,8 +6,11 @@ export type CoursePricing = {
 };
 
 export function participantColumns(levels:string[],people:Person[]):[string,string][]{
-  const skills=[...new Set([...levels,...people.map(p=>p.skill).filter(Boolean)])];
-  return [['number','Nr.'],['name','Nachname Vorname'],['birth_date','Geburtsdatum'],['address','Adresse'],...skills.map(level=>['skill:'+level,level.replace(/^level\s+/i,'')] as [string,string]),
+  const skills=[...new Set([...levels,...people.map(p=>p.skill)])].filter(level=>level?.trim() && level.trim()!=='-');
+  const skillColumns:[string,string][]=skills.length
+    ? skills.map(level=>['skill:'+level,level.replace(/^level\s+/i,'')])
+    : [['skills','Könnensstufen']];
+  return [['number','Nr.'],['name','Nachname Vorname'],['birth_date','Geburtsdatum'],['address','Adresse'],...skillColumns,
     ['osv_member','ÖSV-Mitglied'],
     ['season_pass','Saisonkarte'],
     ['school_class','Volksschulklasse'],
