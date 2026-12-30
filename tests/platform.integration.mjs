@@ -17,6 +17,13 @@ async function post(action,data={},options={}){const r=await mf.dispatchFetch('h
 try{
 const db=await mf.getDatabase();
 let publicData=await get();check(publicData.status===200&&publicData.data.events.length===1,'Initial events loaded');const legacyEvent={...publicData.data.events[0],description:'Alter Beschreibungstext',info:['Alte Information']},legacyJson=JSON.stringify(legacyEvent).replaceAll("'","''");await db.prepare(`UPDATE events SET data='${legacyJson}' WHERE id=1`).run();await db.prepare("DELETE FROM settings WHERE key='event_defaults_2026_10_01'").run();publicData=await get();check(publicData.data.events[0].description.startsWith('Lehrreiche Tage')&&publicData.data.events[0].info[0].includes("Ficht'l Restaurant"),'Existing first event receives the new default copy once');check(!('registrations' in publicData.data),'Public endpoint excludes personal data');check((await get(true)).status===401,'Admin data protected');check((await post('saveEmails',{eventId:1,emails:{success:'x',wait:'x'}})).status===401,'Writes protected');check((await post('login',{username:'admin',password:'wrong'})).status===401,'Wrong password rejected');check((await post('login',{username:'admin',password:'1234'},{origin:'https://evil.example'})).status===403,'Cross-origin writes rejected');const login=await post('login',{username:'admin',password:'1234'});check(login.status===200&&login.cookie.includes('HttpOnly')&&login.cookie.includes('SameSite=Strict'),'Login creates protected session');cookie=login.cookie.split(';')[0];let admin=await get(true);check(admin.status===200&&admin.data.registrations.length===10&&admin.data.registrations.every(p=>p.email.endsWith('@example.invalid')),'Ten clearly fictional test participants initialized');const seeded=admin.data.registrations[0];check((await post('saveParticipant',{person:{id:seeded.id,eventId:seeded.event_id,firstName:seeded.first_name,lastName:seeded.last_name,birthDate:seeded.birth_date,skill:seeded.skill,email:seeded.email,phone:seeded.phone,note:seeded.note,status:seeded.status}})).status===200,'Seeded test participant editable');await db.prepare('DELETE FROM registrations').run();let event=admin.data.events[0];event.capacity=1;check((await post('saveEvent',{event})).status===200,'Event saved');
+const pricing={enabled:true,withPassCents:4550,withoutPassCents:8000};
+for(const invalid of [{enabled:true,withPassCents:0},{...pricing,withoutPassCents:-1},{...pricing,withPassCents:1.5}]){
+  check((await post('saveEvent',{event:{...event,coursePricing:invalid}})).status===400,'Both prices required in whole nonnegative cents');
+}
+check((await post('saveEvent',{event:{...event,coursePricing:pricing}})).status===200,'Event pricing saved');
+assert.deepEqual((await get(true)).data.events[0].coursePricing,pricing);
+check(!('coursePricing' in (await get()).data.events[0]),'Pricing is private');
 check(event.skillLevelsEnabled===true,'Existing events default to enabled skill levels');
 const withoutSkill={eventId:1,firstName:'Ohne',lastName:'Stufe',birthDate:'2016-03-14',email:'optional@example.com',phone:'+43 12345',address:'Teststraße 1',postalCode:'4162',city:'Julbach',osvMember:false,consent:true};
 check((await post('register',{...withoutSkill,requestId:crypto.randomUUID()})).status===400,'Enabled skill selection remains mandatory');
@@ -33,12 +40,19 @@ check((await post('register',{...withoutSkill,requestId:crypto.randomUUID()})).s
 check(event.osvMemberEnabled===true,'Membership defaults on');
 await post('saveEvent',{event:{...event,skillLevelsEnabled:false,seasonPassEnabled:true,osvMemberEnabled:false}});
 check((await get()).data.events[0].osvMemberEnabled===false,'Hide membership independently');
+check(event.schoolClassEnabled===false,'Class defaults off');
+await post('saveEvent',{event:{...event,skillLevelsEnabled:false,seasonPassEnabled:true,osvMemberEnabled:false,schoolClassEnabled:true}});
+check((await get()).data.events[0].schoolClassEnabled===true,'Class enabled independently');
+for(const schoolClass of [undefined,0,5,1.5]){
+  check((await post('register',{...withoutSkill,seasonPass:false,schoolClass,requestId:crypto.randomUUID()})).status===400,'Missing or invalid class rejected');
+}
 const passId=crypto.randomUUID();
-check((await post('register',{...withoutSkill,osvMember:undefined,requestId:passId,seasonPass:false})).status===200,'No is a valid answer');
+check((await post('register',{...withoutSkill,osvMember:undefined,requestId:passId,schoolClass:3,seasonPass:false})).status===200,'No is a valid answer');
 check((await get(true)).data.registrations.find(p=>p.id===passId).osv_member===null,'Hidden membership remains unanswered');
 await post('saveEvent',{event:{...event,skillLevelsEnabled:false}});
 check((await post('saveParticipant',{person:{...withoutSkill,id:passId,status:'waitlist'}})).status===200,'Edit after disabling');
 check((await get(true)).data.registrations.find(p=>p.id===passId).season_pass===0,'Previous answer retained');
+check((await get(true)).data.registrations.find(p=>p.id===passId).school_class===3,'Class retained after disabling and editing');
 await post('saveEvent',{event:{...event,skillLevelsEnabled:true}});
 check((await post('register',{...withoutSkill,requestId:crypto.randomUUID(),skill:'Unknown'})).status===400,'Reenabled skills reject invalid selection');
 check((await post('register',{...withoutSkill,requestId:crypto.randomUUID()})).status===400,'Reenabled skills require selection');
@@ -104,7 +118,11 @@ editable.starts=new Date(now-3600000).toISOString();await post('saveEvent',{even
 editable.active=true;editable.starts='';editable.capacity=(await get(true)).data.events[0].confirmed+1;await post('saveEvent',{event:editable});const finalPlaces=await Promise.all([enroll(),enroll()]);check(finalPlaces.filter(r=>r.data.status==='confirmed').length===1&&finalPlaces.filter(r=>r.status===409).length===1,'Concurrent local bookings respect last place');check((await enroll({postalCode:'4020',city:'Linz'})).data.status==='waitlist','Externals still wait when all confirmed places occupied');
 await build({entryPoints:['lib/registration-rules.ts'],bundle:true,format:'esm',platform:'node',outfile:'.sites-runtime/rules-test.mjs',logLevel:'silent'});const {registrationWindow}=await import('../.sites-runtime/rules-test.mjs');const window={active:false,starts:'2026-09-27T10:00:00.000Z',ends:'2026-09-27T11:00:00.000Z'};check(registrationWindow(window,Date.parse(window.starts)).active,'Start boundary inclusive');check(!registrationWindow(window,Date.parse(window.ends)).active,'End boundary exclusive');
 const form=new FormData();form.append('image',new Blob([new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a])],{type:'image/png'}),'test.png');const encoded=new Request('http://localhost',{method:'POST',body:form});const multipart=new Uint8Array(await encoded.arrayBuffer());const multipartType=encoded.headers.get('content-type');let upload=await mf.dispatchFetch('http://localhost/api/platform',{method:'POST',headers:{origin:'http://localhost',cookie,'Content-Type':multipartType},body:multipart});const uploadData=await upload.json();check(upload.status===200&&uploadData.url,'Image stored: '+JSON.stringify(uploadData));let image=await mf.dispatchFetch('http://localhost'+uploadData.url);check(image.status===200&&image.headers.get('content-type')==='image/png','Stored image retrieved');let denied=await mf.dispatchFetch('http://localhost/api/platform',{method:'POST',headers:{origin:'http://localhost','Content-Type':multipartType},body:multipart});check(denied.status===401,'Anonymous image upload denied');await mf.dispose();mf=new VercelHarness(options);image=await mf.dispatchFetch('http://localhost'+uploadData.url);check(image.status===200&&image.headers.get('cache-control')?.includes('immutable'),'Stored image survives process restart');const sponsor={id:crypto.randomUUID(),name:'Testsponsor',logoUrl:uploadData.url,websiteUrl:'https://example.com',visible:false};check((await post('saveSponsors',{sponsors:[sponsor]})).status===200,'Sponsor saved with simplified fields');const savedSponsor=(await get()).data.sponsors[0];check(savedSponsor.name==='Testsponsor'&&savedSponsor.logoUrl===uploadData.url&&!('websiteUrl' in savedSponsor)&&!('visible' in savedSponsor),'Sponsor exposes only name and logo');const member={id:crypto.randomUUID(),name:'Max Muster',role:'Obmann',photoUrl:uploadData.url,visible:false};check((await post('saveBoard',{board:[member]})).status===200,'Board member saved');const savedMember=(await get()).data.board[0];check(savedMember.name==='Max Muster'&&savedMember.role==='Obmann'&&savedMember.photoUrl===uploadData.url&&!('visible' in savedMember),'Board exposes name, role and photo');
-await build({entryPoints:['lib/export-xlsx.ts'],bundle:true,format:'esm',platform:'node',outfile:'.sites-runtime/export-test.mjs',logLevel:'silent'});const {workbook}=await import('../.sites-runtime/export-test.mjs');const archive=unzipSync(workbook([['Name','E-Mail'],['=HYPERLINK("bad")','test@example.invalid'],['Müller & <Test>','x']]));const sheet=strFromU8(archive['xl/worksheets/sheet1.xml']);check(Object.keys(archive).length===5&&sheet.includes('inlineStr')&&!sheet.includes('<f>')&&sheet.includes('&amp; &lt;Test&gt;'),'XLSX archive valid and user text cannot become a formula');
+await build({entryPoints:['lib/export-xlsx.ts'],bundle:true,format:'esm',platform:'node',outfile:'.sites-runtime/export-test.mjs',logLevel:'silent'});const {workbook}=await import('../.sites-runtime/export-test.mjs');const archive=unzipSync(workbook([['Name','E-Mail'],['=HYPERLINK("bad")','test@example.invalid'],['Müller & <Test>','x']]));const sheet=strFromU8(archive['xl/worksheets/sheet1.xml']);check(Object.keys(archive).length===6&&sheet.includes('inlineStr')&&!sheet.includes('<f>')&&sheet.includes('&amp; &lt;Test&gt;'),'XLSX archive valid and user text cannot become a formula');
+const styles=strFromU8(archive['xl/styles.xml']);
+check(strFromU8(archive['xl/_rels/workbook.xml.rels']).includes('Target="styles.xml"')&&strFromU8(archive['[Content_Types].xml']).includes('/xl/styles.xml'),'Excel styles linked');
+check(styles.includes('<sz val="11"/><name val="Calibri"/>')&&styles.includes('<sz val="11"/><name val="Arial"/>'),'Both fonts use 11 points');
+check(sheet.includes('r="A1" s="1"')&&sheet.includes('r="B1" s="1"')&&sheet.includes('r="A2" t="inlineStr"'),'Only headings use Arial');
 const legalText='Kontakt & Datenschutz\nZweite Zeile <script>kein HTML</script>';
 const trainedMember={...member,qualifications:[' Skilehrer ','','Übungsleiter']};
 check((await post('saveBoard',{board:[trainedMember]})).status===200,'Board qualifications saved');
@@ -128,8 +146,26 @@ check((await post('saveParticipant',{person:{...person,id:outsider.id,status:'co
 await mf.dispose();mf=new VercelHarness(options);const persisted=(await get(true)).data.registrations.find(p=>p.id===outsider.id);check(persisted.osv_member===1&&persisted.admin_note==='Interne Bemerkung','Membership and admin note survive restart');
 await build({entryPoints:['lib/participant-export.ts'],bundle:true,format:'esm',platform:'node',outfile:'.sites-runtime/participant-export-test.mjs',logLevel:'silent'});const {participantColumns,participantRows}=await import('../.sites-runtime/participant-export-test.mjs');
 const exportPeople=[{...persisted,last_name:'Müller',first_name:'Anna',birth_date:'2016-03-14',address:'Teststraße 7',postal_code:'4162',city:'Julbach',skill:'Anfänger',osv_member:1},{...persisted,skill:'Fortgeschritten',osv_member:0},{...persisted,skill:'Frühere Stufe',osv_member:null}];
+const levelPeople=[{...exportPeople[0],skill:'Level Rot 2'}];
+const levelCols=participantColumns(['Level Blau 1','Level Rot 2'],levelPeople).filter(([key])=>key.startsWith('skill:'));
+assert.deepEqual(participantRows(levelCols,levelPeople),[['Blau 1','Rot 2'],['','X']]);
 const cols=participantColumns(['Anfänger','Fortgeschritten'],exportPeople);const matrix=participantRows(cols,exportPeople);
-assert.deepEqual(matrix[0],['Nr.','Nachname Vorname','Geburtsdatum','Adresse','Anfänger','Fortgeschritten','Frühere Stufe','ÖSV-Mitglied','Telefonnummer','Bemerkung für den Admin']);
+assert.deepEqual(matrix[0],['Nr.','Nachname Vorname','Geburtsdatum','Adresse','Anfänger','Fortgeschritten','Frühere Stufe','ÖSV-Mitglied','Saisonkarte','Volksschulklasse','Telefonnummer','Bezahlt','Bemerkung']);
+assert.deepEqual(participantColumns([],[]).slice(-6).map(c=>c[1]),matrix[0].slice(-6));
+const sample={...exportPeople[0],season_pass:0,school_class:2,phone:'123',admin_note:'Test'};
+assert.deepEqual(participantRows(cols,[sample])[1].slice(-6),['Ja','Nein','2. Klasse','123','','Test']);
+const subset=cols.filter(([key])=>['admin_note','paid','season_pass'].includes(key));
+assert.deepEqual(participantRows(subset,[sample]),[['Saisonkarte','Bezahlt','Bemerkung'],['Nein','','Test']]);
+const paidOnly=cols.filter(([key])=>key==='paid');
+const pricePeople=[1,0,null].map(season_pass=>({...sample,season_pass}));
+const priced=participantRows(paidOnly,pricePeople,pricing);
+assert.deepEqual(priced,[['Bezahlt'],[45.5],[80],['']]);
+assert.deepEqual(participantRows(paidOnly,pricePeople,{...pricing,enabled:false}),[['Bezahlt'],[''],[''],['']]);
+assert.equal(participantRows(paidOnly,pricePeople,{...pricing,withPassCents:0})[1][0],0);
+const pricedSheet=strFromU8(unzipSync(workbook(priced))['xl/worksheets/sheet1.xml']);
+check(pricedSheet.includes('<c r="A2" s="2"><v>45.5</v></c>')&&styles.includes('€'),'Numeric prices use euro format even without season pass column');
+const subsetXml=strFromU8(unzipSync(workbook(participantRows(subset,[sample])))['xl/worksheets/sheet1.xml']);
+check(subsetXml.includes('r="C2"')&&!subsetXml.includes('r="D1"')&&!subsetXml.includes('Telefonnummer'),'Selected export columns stay contiguous');
 assert.deepEqual(matrix[1].slice(0,8),[1,'Müller Anna','14.03.2016','Teststraße 7, 4162 Julbach','X','','','Ja']);
 assert.deepEqual(matrix.slice(1).map(row=>row[0]),[1,2,3]);check(matrix[2][7]==='Nein'&&matrix[3][7]==='','Membership distinguishes no and legacy unknown');check(participantRows(cols,[exportPeople[2]])[1][0]===1,'Filtered export numbering restarts at one');
 const manyColumns=participantColumns(Array.from({length:30},(_,i)=>'Stufe '+i),exportPeople);const manySheet=strFromU8(unzipSync(workbook(participantRows(manyColumns,exportPeople)))['xl/worksheets/sheet1.xml']);check(manySheet.includes('r="AA1"')&&manySheet.includes('<c r="A2"><v>1</v></c>'),'Many skill columns and numeric numbering supported');

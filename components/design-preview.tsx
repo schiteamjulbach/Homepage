@@ -1,4 +1,4 @@
-import { YesNoField } from "./yes-no-field";
+import { ChoiceField } from "./yes-no-field";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, CalendarDays, Check, Clock3, Download, Eye, LayoutDashboard, Mail, MapPin, Medal, Plus, Search, Settings, Snowflake, Users } from "lucide-react";
 import styles from "@/app/design-vorschau/design-preview.module.css";
@@ -355,8 +355,8 @@ function PremiumSignupPage({ event, light = false }: { event: EventItem; light?:
             <label>Nachname *<input name="lastName" autoComplete="family-name" required /></label>
             <label>Geburtsdatum *<input name="birthDate" type="date" required /></label>
             {event.skillLevelsEnabled !== false ? <label>Könnensstufe *<select name="skill" defaultValue="" required><option value="" disabled>Bitte auswählen</option>{event.skillLevels.map((level) => <option key={level}>{level}</option>)}</select></label> : null}
-            {event.osvMemberEnabled!==false&&<YesNoField name="osvMember" />}
-            {event.seasonPassEnabled&&<YesNoField name="seasonPass" />}
+            {event.osvMemberEnabled!==false&&<ChoiceField name="osvMember" />}
+            {event.seasonPassEnabled&&<ChoiceField name="seasonPass" />}{event.schoolClassEnabled&&<ChoiceField name="schoolClass" />}
           </div>
         </fieldset>
         <fieldset>
